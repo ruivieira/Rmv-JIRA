@@ -1,3 +1,4 @@
 .precomp/
 /Rmv-JIRA-*
 ptests/
+sdist/

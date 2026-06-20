@@ -11,6 +11,11 @@ Rmv::JIRA::Client - JIRA REST API v3 client
   my $jira = Rmv::JIRA::Client.from-env;
   my %issue = $jira.get-ticket('PROJ-123');
   my %search = $jira.search-tickets('project = PROJ ORDER BY created DESC');
+  my %created = $jira.create-ticket(
+      project   => { key => 'PROJ' },
+      summary   => 'Fix the widget',
+      issuetype => { name => 'Task' },
+  );
 
 =head1 DESCRIPTION
 
@@ -76,6 +81,12 @@ method search-tickets(
     my %body = jql => $jql, maxResults => $max-results, fields => @fields;
     %body<nextPageToken> = $next-page-token if $next-page-token.defined;
     self.request('/rest/api/3/search/jql', :method<POST>, :body(%body));
+}
+
+#| Create an issue via C<POST /rest/api/2/issue/>.
+#| Pass JIRA field values as named arguments; wrapped as C<{ fields => ... }>.
+method create-ticket(:%fields --> Hash) {
+    self.request('/rest/api/2/issue/', :method<POST>, :body({ fields => %fields }));
 }
 
 #| Perform an authenticated JSON request against the JIRA API.

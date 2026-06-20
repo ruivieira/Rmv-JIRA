@@ -29,8 +29,8 @@ DESCRIPTION
 ===========
 
 Rmv::JIRA is a thin Raku client for the JIRA REST API v3. It supports
-fetching issues (all fields or a subset), JQL search, and structured error
-handling.
+fetching issues (all fields or a subset), JQL search, issue creation, and
+structured error handling.
 
 INSTALLATION
 ============
@@ -109,6 +109,25 @@ my %res = $jira.search-tickets(
 );
 say "Found: %res<total>";
 for %res<issues>.list -> %t { say %t<key> }
+```
+
+### `create-ticket(:%fields --> Hash)`
+
+Creates an issue via `POST /rest/api/2/issue/`. Pass JIRA field values as a
+hash; they are wrapped as `{ fields: { ... } }`. Returns the create response
+(`key`, `id`, `self`). Field keys and values must match what the target
+project's issue screen accepts (components, custom fields, etc. are caller
+responsibility). Create uses the v2 endpoint so plain-string `description`
+values work without Atlassian Document Format.
+
+```raku
+my %created = $jira.create-ticket(
+    project     => { key => 'PROJ' },
+    summary     => 'Fix the widget',
+    description => 'Steps to reproduce...',
+    issuetype   => { name => 'Task' },
+);
+say %created<key>;  # PROJ-99
 ```
 
 ### `request(Str $endpoint, Str :$method = 'GET', :$body, :%params --> Hash)`

@@ -147,4 +147,51 @@ subtest 'search-tickets routing' => {
     is %search<isLast>, True, 'returns parsed search response';
 };
 
+subtest 'create-ticket routing' => {
+    my $ua = TestUA.new(:canned-response(
+        ok-response('{"key":"PROJ-99","id":"12345","self":"https://jira.example.com/rest/api/2/issue/12345"}')
+    ));
+    my $client = Rmv::JIRA::Client.new(
+        :server-url('https://jira.example.com'),
+        :email('user@example.com'),
+        :token('secret-token'),
+        :ua($ua),
+    );
+
+    my %fields = (
+        project   => { key => 'PROJ' },
+        summary   => 'Fix the widget',
+        issuetype => { name => 'Task' },
+    );
+    my %created = $client.create-ticket(:%fields);
+    is $ua.captured.uri, 'https://jira.example.com/rest/api/2/issue/', 'uses v2 issue endpoint';
+    is $ua.captured.method, 'POST', 'uses POST';
+    ok $ua.captured.content.defined, 'sends a request body';
+    my %body = from-json($ua.captured.content);
+    is-deeply %body<fields>, %fields, 'sends fields payload';
+    is %created<key>, 'PROJ-99', 'returns parsed create response';
+};
+
+subtest 'create-ticket error path' => {
+    my $ua = TestUA.new(:canned-response(error-response(400, '{"errorMessages":["summary required"]}')));
+    my $client = Rmv::JIRA::Client.new(
+        :server-url('https://jira.example.com'),
+        :email('user@example.com'),
+        :token('secret-token'),
+        :ua($ua),
+    );
+
+    my $ex;
+    try {
+        $client.create-ticket(summary => 'Incomplete');
+        CATCH {
+            default { $ex = $_ }
+        }
+    }
+    ok $ex.defined, 'dies on API error';
+    ok $ex ~~ X::Rmv::JIRA::Api, 'throws X::Rmv::JIRA::Api';
+    is $ex.status, 400, 'captures HTTP status';
+    ok $ex.body.contains('summary required'), 'captures response body';
+};
+
 done-testing;
