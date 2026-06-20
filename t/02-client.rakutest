@@ -1,0 +1,150 @@
+use Test;
+use JSON::Tiny;
+use HTTP::Request;
+use HTTP::Response;
+use URI;
+use MIME::Base64;
+use Rmv::JIRA::Api;
+use Rmv::JIRA::Client;
+
+class TestUA {
+    has HTTP::Response $.canned-response is required;
+    has HTTP::Request $.captured is rw;
+
+    method request(HTTP::Request $req) {
+        $!captured = $req;
+        $!canned-response;
+    }
+
+    method get($uri, *%headers) {
+        my $req = HTTP::Request.new(GET => URI.new($uri), |%headers);
+        self.request($req);
+    }
+}
+
+sub ok-response(Str $content = '{"ok":true}') {
+    my $response = HTTP::Response.new(200);
+    $response.content = $content;
+    $response;
+}
+
+sub error-response(Int $code, Str $body = 'error') {
+    my $response = HTTP::Response.new($code);
+    $response.content = $body;
+    $response;
+}
+
+subtest 'from-env' => {
+    my %saved = JIRA_URL => %*ENV<JIRA_URL>, JIRA_EMAIL => %*ENV<JIRA_EMAIL>, JIRA_TOKEN => %*ENV<JIRA_TOKEN>;
+    LEAVE {
+        for %saved.kv -> $key, $value {
+            if $value.defined {
+                %*ENV{$key} = $value;
+            }
+            else {
+                %*ENV{$key}:delete;
+            }
+        }
+    }
+
+    %*ENV<JIRA_URL>   = 'https://jira.example.com/';
+    %*ENV<JIRA_EMAIL> = 'user@example.com';
+    %*ENV<JIRA_TOKEN> = 'secret-token';
+
+    my $client = Rmv::JIRA::Client.from-env;
+    is $client.server-url, 'https://jira.example.com', 'strips trailing slash from JIRA_URL';
+    is $client.email, 'user@example.com', 'reads JIRA_EMAIL';
+    is $client.token, 'secret-token', 'reads JIRA_TOKEN';
+
+    %*ENV<JIRA_TOKEN>:delete;
+    my $died = False;
+    my $err  = '';
+    try {
+        Rmv::JIRA::Client.from-env;
+        CATCH {
+            default {
+                $died = True;
+                $err  = .Str;
+            }
+        }
+    }
+    ok $died, 'dies when env vars are missing';
+    ok $err.contains('Missing JIRA_URL'), 'reports missing env vars';
+};
+
+subtest 'auth-header' => {
+    my $client = Rmv::JIRA::Client.new(
+        :server-url('https://jira.example.com'),
+        :email('user@example.com'),
+        :token('secret-token'),
+    );
+    is $client.auth-header,
+        'Basic ' ~ MIME::Base64.encode-str('user@example.com:secret-token', :oneline),
+        'builds Basic auth header';
+    ok !($client.auth-header ~~ /\n/), 'auth header has no embedded newlines';
+};
+
+subtest 'request error path' => {
+    my $ua = TestUA.new(:canned-response(error-response(401, 'Unauthorized')));
+    my $client = Rmv::JIRA::Client.new(
+        :server-url('https://jira.example.com'),
+        :email('user@example.com'),
+        :token('secret-token'),
+        :ua($ua),
+    );
+
+    my $ex;
+    try {
+        $client.get-ticket('PROJ-1');
+        CATCH {
+            default { $ex = $_ }
+        }
+    }
+    ok $ex.defined, 'dies on API error';
+    ok $ex ~~ X::Rmv::JIRA::Api, 'throws X::Rmv::JIRA::Api';
+    is $ex.status, 401, 'captures HTTP status';
+    is $ex.body, 'Unauthorized', 'captures response body';
+};
+
+subtest 'get-ticket routing' => {
+    my $ua = TestUA.new(:canned-response(ok-response('{"key":"PROJ-1"}')));
+    my $client = Rmv::JIRA::Client.new(
+        :server-url('https://jira.example.com'),
+        :email('user@example.com'),
+        :token('secret-token'),
+        :ua($ua),
+    );
+
+    my %issue = $client.get-ticket('PROJ-1');
+    is $ua.captured.uri, 'https://jira.example.com/rest/api/3/issue/PROJ-1', 'uses v3 issue endpoint';
+    is $ua.captured.method, 'GET', 'uses GET';
+    is %issue<key>, 'PROJ-1', 'returns parsed JSON';
+};
+
+subtest 'search-tickets routing' => {
+    my $ua = TestUA.new(:canned-response(ok-response('{"issues":[],"isLast":true}')));
+    my $client = Rmv::JIRA::Client.new(
+        :server-url('https://jira.example.com'),
+        :email('user@example.com'),
+        :token('secret-token'),
+        :ua($ua),
+    );
+
+    my %search = $client.search-tickets(
+        'project = PROJ',
+        :fields<summary status>,
+        :max-results(25),
+        :next-page-token('page-2'),
+    );
+    is $ua.captured.uri, 'https://jira.example.com/rest/api/3/search/jql', 'uses v3 search/jql endpoint';
+    is $ua.captured.method, 'POST', 'uses POST';
+    ok $ua.captured.content.defined, 'sends a request body';
+    my %body = from-json($ua.captured.content);
+    is %body<jql>, 'project = PROJ', 'sends jql';
+    is %body<maxResults>, 25, 'sends maxResults';
+    is %body<nextPageToken>, 'page-2', 'sends nextPageToken when provided';
+    is %body<fields>, ['summary', 'status'], 'sends fields when provided';
+    is %search<isLast>, True, 'returns parsed search response';
+};
+
+done-testing;

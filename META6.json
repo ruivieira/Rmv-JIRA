@@ -1,0 +1,31 @@
+{
+  "auth": "zef:rmv",
+  "authors": [
+    "Rui Vieira"
+  ],
+  "build-depends": [
+  ],
+  "depends": [
+    "HTTP::UserAgent:ver<1+>",
+    "IO::Socket::SSL:ver<0+>",
+    "JSON::Tiny:ver<1+>",
+    "MIME::Base64:ver<1+>"
+  ],
+  "description": "JIRA REST API client for Raku",
+  "license": "Apache-2.0",
+  "name": "Rmv::JIRA",
+  "perl": "6.d",
+  "provides": {
+    "Rmv::JIRA": "lib/Rmv/JIRA.rakumod",
+    "Rmv::JIRA::Api": "lib/Rmv/JIRA/Api.rakumod",
+    "Rmv::JIRA::Client": "lib/Rmv/JIRA/Client.rakumod"
+  },
+  "resources": [
+  ],
+  "source-url": "",
+  "tags": [
+  ],
+  "test-depends": [
+  ],
+  "version": "0.0.1"
+}

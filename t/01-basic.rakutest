@@ -1,0 +1,7 @@
+use Test;
+use Rmv::JIRA;
+use Rmv::JIRA::Client;
+
+pass 'modules load';
+
+done-testing;
