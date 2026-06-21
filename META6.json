@@ -22,10 +22,16 @@
   },
   "resources": [
   ],
-  "source-url": "",
+  "source-url": "https://github.com/ruivieira/Rmv-JIRA",
   "tags": [
+    "jira",
+    "rest",
+    "api",
+    "http",
+    "atlassian"
   ],
   "test-depends": [
+    "Test"
   ],
   "version": "0.0.2"
 }
