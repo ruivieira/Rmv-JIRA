@@ -1,4 +1,7 @@
 Revision history for Rmv::JIRA
 
+0.0.3  2026-06-24
+    - Add get-children method to Client for fetching child issues via parent = KEY
+
 0.0.1  2026-06-20
     - Initial version

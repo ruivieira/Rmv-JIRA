@@ -83,6 +83,11 @@ method search-tickets(
     self.request('/rest/api/3/search/jql', :method<POST>, :body(%body));
 }
 
+#| Search for direct child issues of C<$key> via C<parent = "$key">.
+method get-children(Str $key, Int :$max-results = 50 --> Hash) {
+    self.search-tickets(qq[parent = "$key"], :$max-results);
+}
+
 #| Create an issue via C<POST /rest/api/2/issue/>.
 #| Pass JIRA field values as named arguments; wrapped as C<{ fields => ... }>.
 method create-ticket(:%fields --> Hash) {
